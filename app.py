@@ -779,25 +779,29 @@ with tab_ml:
         rf_model.fit(X, y)
 
         st.markdown('<div class="action-card">', unsafe_allow_html=True)
-        st.markdown("#### 🎛️ Test a Policy Scenario")
-        m1, m2, m3, m4 = st.columns(4)
-        with m1:
-            ml_action = st.selectbox("RBI Policy Action:", ["Cut", "Hold", "Hike"], index=1, key="ml_action")
-        with m2:
-            latest_repo = float(ml_df["Repo_Rate"].iloc[-1])
-            ml_repo = st.number_input("Current Repo Rate (%):", min_value=2.0, max_value=12.0, value=latest_repo, step=0.25, key="ml_repo")
-        with m3:
-            ml_change = st.selectbox("Rate Change (%):", [-0.50, -0.25, 0.00, 0.25, 0.50], index=2, key="ml_change")
-        with m4:
-            latest_mom = float(ml_train["Return_3M_Pct"].iloc[-1])
-            ml_momentum = st.number_input("Prior 3M Nifty Return (%):", min_value=-30.0, max_value=30.0, value=round(latest_mom, 2), step=0.5, key="ml_mom")
+        st.markdown("#### 🎛️ Choose an RBI Policy Scenario")
+        ml_action = st.selectbox("Expected RBI Stance:", ["Cut", "Hold", "Hike"], index=1, key="ml_action")
 
-        model_choice = st.radio(
-            "Choose Model:",
-            ["Ensemble Average (Linear + Random Forest)", "Linear Regression", "Random Forest"],
-            horizontal=True,
-            key="ml_choice"
-        )
+        latest_repo = float(ml_df["Repo_Rate"].iloc[-1])
+        latest_mom = float(ml_train["Return_3M_Pct"].iloc[-1])
+        default_change = -0.25 if ml_action == "Cut" else (0.25 if ml_action == "Hike" else 0.00)
+
+        with st.expander("⚙️ Advanced Scenario & Model Settings"):
+            m2, m3, m4 = st.columns(3)
+            with m2:
+                ml_repo = st.number_input("Current Repo Rate (%):", min_value=2.0, max_value=12.0, value=latest_repo, step=0.25, key="ml_repo")
+            with m3:
+                change_opts = [-0.50, -0.25, 0.00, 0.25, 0.50]
+                ml_change = st.selectbox("Rate Change (%):", change_opts, index=change_opts.index(default_change), key="ml_change")
+            with m4:
+                ml_momentum = st.number_input("Prior 3M Nifty Return (%):", min_value=-30.0, max_value=30.0, value=round(latest_mom, 2), step=0.5, key="ml_mom")
+
+            model_choice = st.radio(
+                "Choose Model:",
+                ["Ensemble Average (Linear + Random Forest)", "Linear Regression", "Random Forest"],
+                horizontal=True,
+                key="ml_choice"
+            )
         st.markdown('</div>', unsafe_allow_html=True)
 
         input_row = pd.DataFrame([{
@@ -847,8 +851,8 @@ with tab_ml:
         with c3:
             st.markdown(f"""
             <div class="metric-hero">
-                <div class="metric-hero-label">5-Fold CV Error (MAE / RMSE)</div>
-                <div class="metric-hero-value" style="font-size:1.45rem;">{active_mae:.2f}% / {active_rmse:.2f}%</div>
+                <div class="metric-hero-label">Average Error (Cross-Validated)</div>
+                <div class="metric-hero-value" style="font-size:1.45rem;">±{active_mae:.2f}%</div>
                 <div style="font-size:0.8rem; color:#94A3B8;">Tested out-of-sample across {len(ml_train)} completed meetings</div>
             </div>
             """, unsafe_allow_html=True)
