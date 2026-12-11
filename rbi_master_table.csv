@@ -51,4 +51,14 @@ Meeting_No,Date,Repo_Rate,Policy_Action,Event_Note,Nifty_Decision_Date,Nifty_3M_
 50,2024-10-09,6.5,Hold,Stance Changed to Neutral Pause,24981.95,23707.9,-5.1
 51,2024-12-06,6.5,Hold,Cash Reserve Ratio (CRR) Cut Hold,24677.8,22544.7,-8.64
 52,2025-02-07,6.25,Cut,First Policy Rate Cut in 4 Years,23559.95,24334.2,3.29
-53,2025-04-09,6.0,Cut,Second Consecutive Easing Rate Cut,22399.15,24334.2,8.64
+53,2025-04-09,6.0,Cut,Second Consecutive Easing Rate Cut,22399.15,25522.5,13.94
+54,2025-06-06,5.5,Cut,50 bps Jumbo Cut (Neutral Stance),25003.05,24734.3,-1.07
+55,2025-08-06,5.5,Hold,Neutral Pause Watching Inflation,24574.2,25597.65,4.16
+56,2025-10-01,5.5,Hold,Festive Liquidity & Growth Pause,24836.3,25938.85,4.44
+57,2025-12-05,5.25,Cut,25 bps Easing Cut to 5.25%,26186.45,24765.9,-5.42
+58,2026-02-06,5.25,Hold,Post-Budget Neutral Policy Hold,25693.7,24326.65,-5.32
+59,2026-04-08,5.25,Hold,FY27 Opening Pause at 5.25%,23997.35,24398.7,1.67
+60,2026-06-05,5.25,Hold,Monsoon Watch Policy Hold,23366.7,23873.45,2.17
+61,2026-08-05,5.25,Hold,Final Pause Before Tightening,24624.65,23810.85,-3.3
+62,2026-10-07,5.5,Hike,25 bps Hike (Stance: Calibrated Tightening),22603.05,,
+63,2026-12-04,6.0,Hike,50 bps Hike to 6.00% (Inflation Anchor),25698.9,,
