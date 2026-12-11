@@ -1,0 +1,25 @@
+name: Auto-Update RBI 3M Nifty Returns
+
+on:
+  schedule:
+    - cron: '0 11 * * 1' # Mondays 4:30 PM IST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-rbi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas yfinance
+      - run: python auto_update_rbi.py
+      - name: Commit updated CSV if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git diff --quiet rbi_master_table.csv || (git add rbi_master_table.csv && git commit -m "chore: auto-update completed 3M Nifty returns" && git push)
