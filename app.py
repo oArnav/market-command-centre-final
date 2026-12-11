@@ -6,9 +6,13 @@ from email.mime.text import MIMEText
 from datetime import datetime
 
 import pandas as pd
+import numpy as np
 import yfinance as yf
 import plotly.graph_objects as go
 import streamlit as st
+from sklearn.linear_model import LinearRegression
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.model_selection import KFold, cross_val_score
 
 # Force UTF-8 encoding for Windows standard compatibility
 if hasattr(sys.stdout, "reconfigure"):
@@ -275,7 +279,7 @@ with st.sidebar:
     st.markdown("---")
     
     nifty_curr = fetch_nifty_live()
-    st.metric("Live Nifty 50 Index", f"₹{nifty_curr:,.2f}")
+    st.metric("Live Nifty 50 Index", f"{nifty_curr:,.2f} pts")
     
     st.markdown("---")
     st.markdown("### 📧 Alert Email Destination")
@@ -318,9 +322,10 @@ with st.sidebar:
 st.title("⚡ Market Command Centre")
 st.markdown("#### *Tracking RBI Rate Decisions & Automated Stock Price Alerts — Arnav Chandna*")
 
-tab_stock, tab_repo = st.tabs([
+tab_stock, tab_repo, tab_ml = st.tabs([
     "🎯 Stock Watchlist & Alerts", 
-    "🏛️ RBI Rate Decisions & Market Impact"
+    "🏛️ RBI Rate Decisions & Market Impact",
+    "🤖 AI Prediction Engine"
 ])
 
 # ==========================================
@@ -614,17 +619,18 @@ with tab_stock:
 # TAB 2: RBI RATE DECISIONS & MARKET IMPACT
 # ==========================================
 with tab_repo:
-    st.markdown("### 🏛️ What Happens When the RBI Changes Interest Rates?")
-    st.markdown("See what usually happens to the stock market (Nifty 50) over the next 3 months when the Reserve Bank of India cuts, pauses, or hikes interest rates — based on 53 real RBI decisions from 2014 to 2025.")
-
     df_rbi = load_rbi_df()
-    total_meetings = len(df_rbi) if not df_rbi.empty else 53
+    total_meetings = len(df_rbi) if not df_rbi.empty else 63
+    df_rbi_eval = df_rbi.dropna(subset=["Return_3M_Pct"]) if not df_rbi.empty else df_rbi
+
+    st.markdown("### 🏛️ What Happens When the RBI Changes Interest Rates?")
+    st.markdown(f"See what usually happens to the stock market (Nifty 50) over the next 3 months when the Reserve Bank of India cuts, pauses, or hikes interest rates — based on **{total_meetings} real RBI decisions from 2016 to 2026** (latest Repo Rate: **6.00%** as of Dec 4, 2026).")
 
     # Historical Empirical Baselines
-    if not df_rbi.empty:
-        stat_cut = df_rbi[df_rbi["Policy_Action"] == "Cut"]["Return_3M_Pct"].mean()
-        stat_hike = df_rbi[df_rbi["Policy_Action"] == "Hike"]["Return_3M_Pct"].mean()
-        stat_hold = df_rbi[df_rbi["Policy_Action"] == "Hold"]["Return_3M_Pct"].mean()
+    if not df_rbi_eval.empty:
+        stat_cut = df_rbi_eval[df_rbi_eval["Policy_Action"] == "Cut"]["Return_3M_Pct"].mean()
+        stat_hike = df_rbi_eval[df_rbi_eval["Policy_Action"] == "Hike"]["Return_3M_Pct"].mean()
+        stat_hold = df_rbi_eval[df_rbi_eval["Policy_Action"] == "Hold"]["Return_3M_Pct"].mean()
     else:
         stat_cut, stat_hike, stat_hold = 6.21, 2.21, 2.63
 
@@ -692,7 +698,7 @@ with tab_repo:
             <div class="metric-hero-value" style="color:{outcome_color};">
                 +{expected_return_pct:.2f}%
             </div>
-            <div style="font-size:0.8rem; color:#94A3B8;">Across {total_meetings} RBI Decisions (2014–2025)</div>
+            <div style="font-size:0.8rem; color:#94A3B8;">Across {total_meetings} RBI Decisions (2016–2026)</div>
         </div>
         """, unsafe_allow_html=True)
     with f3:
@@ -700,7 +706,7 @@ with tab_repo:
         <div class="metric-hero">
             <div class="metric-hero-label">Projected Nifty 50 Level</div>
             <div class="metric-hero-value">
-                ₹{projected_nifty_level:,.0f}
+                {projected_nifty_level:,.0f} pts
             </div>
             <div style="font-size:0.8rem; color:{outcome_color}; font-weight:600;">
                 {point_gain:+,.0f} Points
@@ -719,10 +725,10 @@ with tab_repo:
     # Interactive Return Comparison Bar Chart
     fig_comp = go.Figure()
     fig_comp.add_trace(go.Bar(
-        x=["Rate Cut (+6.2%)", "Rate Pause (+2.6%)", "Rate Hike (+2.2%)"],
+        x=[f"Rate Cut ({stat_cut:+.1f}%)", f"Rate Pause ({stat_hold:+.1f}%)", f"Rate Hike ({stat_hike:+.1f}%)"],
         y=[stat_cut, stat_hold, stat_hike],
         marker_color=["#22C55E", "#94A3B8", "#EF4444"],
-        text=[f"+{stat_cut:.2f}%", f"+{stat_hold:.2f}%", f"+{stat_hike:.2f}%"],
+        text=[f"{stat_cut:+.2f}%", f"{stat_hold:+.2f}%", f"{stat_hike:+.2f}%"],
         textposition="outside"
     ))
     fig_comp.update_layout(
@@ -735,7 +741,139 @@ with tab_repo:
     st.plotly_chart(fig_comp, use_container_width=True)
 
     # Raw Meeting Records tucked in collapsible accordion (NO database dumps on front-end!)
-    with st.expander(f"📜 View All {total_meetings} Historical RBI Decisions (2014–2025)"):
+    with st.expander(f"📜 View All {total_meetings} Historical RBI Decisions (2016–2026)"):
         st.markdown("Official Reserve Bank of India policy decisions and forward Nifty 50 returns:")
         st.dataframe(df_rbi, use_container_width=True)
 
+# ==========================================
+# TAB 3: AI PREDICTION ENGINE (ML LAYER)
+# ==========================================
+with tab_ml:
+    st.markdown("### 🤖 AI Prediction Engine (Machine Learning Forecast)")
+    st.markdown("Instead of only looking at historical averages, this tab trains two `scikit-learn` models (**Linear Regression** and **Random Forest**) on completed RBI policy decisions (2016–2026) to estimate a 3-month Nifty 50 return range for a new policy scenario.")
+
+    if df_rbi.empty or len(df_rbi_eval) < 10:
+        st.warning("RBI historical dataset (`rbi_master_table.csv`) is missing or too small to train the model.")
+    else:
+        ml_df = df_rbi.copy()
+        action_map = {"Cut": -1, "Hold": 0, "Hike": 1}
+        ml_df["action_code"] = ml_df["Policy_Action"].map(action_map).fillna(0)
+        ml_df["rate_change"] = ml_df["Repo_Rate"].diff().fillna(-0.25)
+        ml_df["prev_return_3m"] = ml_df["Return_3M_Pct"].shift(1).fillna(ml_df["Return_3M_Pct"].mean())
+        ml_train = ml_df.dropna(subset=["Return_3M_Pct"]).copy()
+
+        feature_cols = ["action_code", "Repo_Rate", "rate_change", "prev_return_3m"]
+        X = ml_train[feature_cols]
+        y = ml_train["Return_3M_Pct"]
+
+        kf = KFold(n_splits=5, shuffle=True, random_state=42)
+        lr_model = LinearRegression()
+        rf_model = RandomForestRegressor(n_estimators=150, max_depth=3, random_state=42)
+
+        lr_cv_mae = -cross_val_score(lr_model, X, y, cv=kf, scoring="neg_mean_absolute_error").mean()
+        rf_cv_mae = -cross_val_score(rf_model, X, y, cv=kf, scoring="neg_mean_absolute_error").mean()
+        lr_cv_rmse = np.sqrt(-cross_val_score(lr_model, X, y, cv=kf, scoring="neg_mean_squared_error").mean())
+        rf_cv_rmse = np.sqrt(-cross_val_score(rf_model, X, y, cv=kf, scoring="neg_mean_squared_error").mean())
+
+        lr_model.fit(X, y)
+        rf_model.fit(X, y)
+
+        st.markdown('<div class="action-card">', unsafe_allow_html=True)
+        st.markdown("#### 🎛️ Test a Policy Scenario")
+        m1, m2, m3, m4 = st.columns(4)
+        with m1:
+            ml_action = st.selectbox("RBI Policy Action:", ["Cut", "Hold", "Hike"], index=1, key="ml_action")
+        with m2:
+            latest_repo = float(ml_df["Repo_Rate"].iloc[-1])
+            ml_repo = st.number_input("Current Repo Rate (%):", min_value=2.0, max_value=12.0, value=latest_repo, step=0.25, key="ml_repo")
+        with m3:
+            ml_change = st.selectbox("Rate Change (%):", [-0.50, -0.25, 0.00, 0.25, 0.50], index=2, key="ml_change")
+        with m4:
+            latest_mom = float(ml_train["Return_3M_Pct"].iloc[-1])
+            ml_momentum = st.number_input("Prior 3M Nifty Return (%):", min_value=-30.0, max_value=30.0, value=round(latest_mom, 2), step=0.5, key="ml_mom")
+
+        model_choice = st.radio(
+            "Choose Model:",
+            ["Ensemble Average (Linear + Random Forest)", "Linear Regression", "Random Forest"],
+            horizontal=True,
+            key="ml_choice"
+        )
+        st.markdown('</div>', unsafe_allow_html=True)
+
+        input_row = pd.DataFrame([{
+            "action_code": action_map[ml_action],
+            "Repo_Rate": ml_repo,
+            "rate_change": ml_change,
+            "prev_return_3m": ml_momentum
+        }])
+
+        pred_lr = float(lr_model.predict(input_row)[0])
+        pred_rf = float(rf_model.predict(input_row)[0])
+
+        if "Linear" in model_choice and "Ensemble" not in model_choice:
+            pred_final = pred_lr
+            active_rmse = lr_cv_rmse
+            active_mae = lr_cv_mae
+        elif "Random Forest" in model_choice and "Ensemble" not in model_choice:
+            pred_final = pred_rf
+            active_rmse = rf_cv_rmse
+            active_mae = rf_cv_mae
+        else:
+            pred_final = (pred_lr + pred_rf) / 2.0
+            active_rmse = (lr_cv_rmse + rf_cv_rmse) / 2.0
+            active_mae = (lr_cv_mae + rf_cv_mae) / 2.0
+
+        low_ci = pred_final - 1.96 * active_rmse
+        high_ci = pred_final + 1.96 * active_rmse
+        pred_color = "#4ADE80" if pred_final >= 0 else "#F87171"
+
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            st.markdown(f"""
+            <div class="metric-hero">
+                <div class="metric-hero-label">Predicted 3-Month Nifty Return</div>
+                <div class="metric-hero-value" style="color:{pred_color};">{pred_final:+.2f}%</div>
+                <div style="font-size:0.8rem; color:#94A3B8;">{model_choice.split(' (')[0]}</div>
+            </div>
+            """, unsafe_allow_html=True)
+        with c2:
+            st.markdown(f"""
+            <div class="metric-hero">
+                <div class="metric-hero-label">95% Confidence Range</div>
+                <div class="metric-hero-value" style="font-size:1.45rem;">{low_ci:+.1f}% to {high_ci:+.1f}%</div>
+                <div style="font-size:0.8rem; color:#94A3B8;">Based on 5-Fold Cross-Validation</div>
+            </div>
+            """, unsafe_allow_html=True)
+        with c3:
+            st.markdown(f"""
+            <div class="metric-hero">
+                <div class="metric-hero-label">5-Fold CV Error (MAE / RMSE)</div>
+                <div class="metric-hero-value" style="font-size:1.45rem;">{active_mae:.2f}% / {active_rmse:.2f}%</div>
+                <div style="font-size:0.8rem; color:#94A3B8;">Tested out-of-sample across {len(ml_train)} completed meetings</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        # Model Comparison Bar Chart
+        fig_ml = go.Figure()
+        fig_ml.add_trace(go.Bar(
+            x=["Linear Regression", "Random Forest", "Ensemble Average"],
+            y=[pred_lr, pred_rf, (pred_lr + pred_rf) / 2.0],
+            marker_color=["#38BDF8", "#A855F7", "#22C55E"],
+            text=[f"{pred_lr:+.2f}%", f"{pred_rf:+.2f}%", f"{(pred_lr + pred_rf) / 2.0:+.2f}%"],
+            textposition="outside"
+        ))
+        fig_ml.update_layout(
+            title="<b>Model Forecast Comparison (3-Month Nifty 50 Return %)</b>",
+            template="plotly_dark",
+            height=330,
+            yaxis_title="Predicted 3M Return (%)",
+            margin=dict(l=20, r=20, t=50, b=20)
+        )
+        st.plotly_chart(fig_ml, use_container_width=True)
+
+        st.info(
+            f"**Methodology & Honest Disclaimer:** This model is trained on {len(ml_train)} completed historical RBI MPC observations (2016–2026) "
+            "using 5-fold cross-validation (`LinearRegression` CV MAE: "
+            f"{lr_cv_mae:.2f}%, `RandomForestRegressor` CV MAE: {rf_cv_mae:.2f}%). "
+            "It is intended to illustrate the historical relationship between policy decisions and market behaviour, not to provide investment advice."
+        )
